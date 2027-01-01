@@ -9,14 +9,14 @@
 - **子代理 / 委派会话不自动开**：带 `session.header.origin === 'subagent'`、`session.header.delegationDepth > 0` 或 `options.subagentDepth > 0` 的子代理、Team 队员、独立复核等委派会话一律跳过，不会给它们误开持续模式（这些会话的持续模式仍由 dsh-continuous-mode 自己管理）。
 - **启动自愈（1.0.2 起）**：宿主加载本插件时，把 `dsh-continuous-mode` 的 `state.json` 里历史遗留的被误开子代理记录（裸 UUID、且记录里没有任何你自己的持续模式状态）清一次，再让对方的 `persist()` 把结果写回磁盘。只清一次，之后不再动手。
 - **其它情况不插手**：恢复旧会话（`resume`）、清空（`clear`）、压缩（`compact`）一律不动，不会把你在旧会话里手动关掉的开关又打开。
-- **手动可关**：在 dsh-go 手机 App 里，输入框上方的状态条显示当前会话是开还是关；旁边的胶囊点一下就能切换当前会话。
+- **手动可关**：在 dsh-go 手机 App 里，输入框上方的状态条显示当前会话是开还是关；旁边的胶囊点一下就能切换当前会话。新对话页（还没发消息的草稿态）状态条显示「新对话将默认持续模式」，点胶囊只提示发送消息后会自动开启，不会催你先打开一个对话。
 - **安全空转**：没有安装 dsh-continuous-mode、服务还没起来或已经停用时，本插件什么都不做——不报错、不占位、不影响宿主启动。
 
 - **Automatic on — root sessions only**: for every brand-new **root** session (`agent/created` with `source === 'startup'`) it looks up the running service in dsh-continuous-mode's in-process registry and calls `setEnabled(sessionId, true)` for you.
 - **Delegated subagent sessions are skipped**: subagent, Team member, independent reviewer and other delegated sessions (`session.header.origin === 'subagent'`, `session.header.delegationDepth > 0` or `options.subagentDepth > 0`) are never auto-enabled; their mode stays under dsh-continuous-mode's own control.
 - **Startup self-heal (since 1.0.2)**: on host load it sweeps the legacy records of subagent sessions that older builds turned on by mistake (bare UUID ids, no persistent-mode state of your own) out of `dsh-continuous-mode`'s `state.json`, and lets that service persist the result through its own `persist()`. It runs once and then stays out of the way.
 - **Hands-off otherwise**: `resume`, `clear` and `compact` are left alone, so a session you turned off by hand stays off.
-- **Manual off switch**: in the dsh-go app a strip above the composer shows the current session's state, and a chip toggles it.
+- **Manual off switch**: in the dsh-go app a strip above the composer shows the current session's state, and a chip toggles it. On the new-chat page (a draft with no session yet) the strip reads "New chats default on", and tapping the chip just says continuous mode turns on once you send — it never asks you to open a conversation first.
 - **Safe no-op**: when dsh-continuous-mode is missing, not started, or already stopped, this plugin does nothing.
 
 ## 依赖 / Requirements
@@ -69,7 +69,8 @@ dsh plugin --profile web add ./dsh-continuous-default
 ### dsh-go 手机 App
 
 - **状态条**（输入框上方）：`持续模式 开` / `持续模式 关`（英文界面显示 `Persistent on` / `Persistent off`）。每 5 秒重新读一次当前会话的开关状态，点一下会提示当前状态。
-- **胶囊**（输入框上方）：`切换持续模式`（英文界面显示 `Persistent`）。点一下切换当前会话的开 / 关，切完给一行提示。
+- **新对话页（1.0.3 起）**：还没发第一条消息、没有 `sessionId` 的草稿态，状态条显示 `新对话将默认持续模式`（英文界面 `New chats default on`）——因为发送第一条消息后本插件会自动开启持续模式。
+- **胶囊**（输入框上方）：`切换持续模式`（英文界面显示 `Persistent`）。有会话时点一下切换当前会话的开 / 关，切完给一行提示；新对话页点一下只提示 `发送一条消息后会自动开启持续模式，无需切换`，不再要求先打开一个对话。
 
 ### 手动关闭
 
@@ -97,6 +98,7 @@ dsh plugin --profile web remove dsh-continuous-default
 - **需要独立复核可用**：`dsh-continuous-mode` 在原生独立 reviewer 不可用时会拒绝开启（`supportsBlindReview()` 失败即抛错）。这种情况下本插件只记一条警告，不会开启，也不会连累新会话建立。
 - **会话必须还活着**：自动开启发生在 `agent/created`，理论上 Agent 已活跃；若此时 `setEnabled` 报「session is not active」，同样只记警告。
 - **状态条有轮询延迟**：每 5 秒重新读一次。在 Web 界面里手动关掉后，dsh-go 的状态条最多 5 秒后才更新。
+- **新对话页只显示默认行为**：草稿态没有 `sessionId`，状态条只能说明「新对话将默认持续模式」，读不到、也改不了任何会话的开关；第一条消息建立会话后，状态条恢复显示该会话的实际开 / 关。
 - **界面只在 dsh-go 里**：Web / 桌面端只有自动开启，没有额外按钮（用持续模式自己的入口即可）。
 
 ## 许可 / License
