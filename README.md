@@ -7,12 +7,14 @@
 
 - **自动开启（只限根会话）**：每新建一个**根会话**（宿主 `agent/created`，`source === 'startup'`），本插件通过 dsh-continuous-mode 公开的进程内注册表找到正在运行的服务，替你调用 `setEnabled(sessionId, true)`。
 - **子代理 / 委派会话不自动开**：带 `session.header.origin === 'subagent'`、`session.header.delegationDepth > 0` 或 `options.subagentDepth > 0` 的子代理、Team 队员、独立复核等委派会话一律跳过，不会给它们误开持续模式（这些会话的持续模式仍由 dsh-continuous-mode 自己管理）。
+- **启动自愈（1.0.2 起）**：宿主加载本插件时，把 `dsh-continuous-mode` 的 `state.json` 里历史遗留的被误开子代理记录（裸 UUID、且记录里没有任何你自己的持续模式状态）清一次，再让对方的 `persist()` 把结果写回磁盘。只清一次，之后不再动手。
 - **其它情况不插手**：恢复旧会话（`resume`）、清空（`clear`）、压缩（`compact`）一律不动，不会把你在旧会话里手动关掉的开关又打开。
 - **手动可关**：在 dsh-go 手机 App 里，输入框上方的状态条显示当前会话是开还是关；旁边的胶囊点一下就能切换当前会话。
 - **安全空转**：没有安装 dsh-continuous-mode、服务还没起来或已经停用时，本插件什么都不做——不报错、不占位、不影响宿主启动。
 
 - **Automatic on — root sessions only**: for every brand-new **root** session (`agent/created` with `source === 'startup'`) it looks up the running service in dsh-continuous-mode's in-process registry and calls `setEnabled(sessionId, true)` for you.
 - **Delegated subagent sessions are skipped**: subagent, Team member, independent reviewer and other delegated sessions (`session.header.origin === 'subagent'`, `session.header.delegationDepth > 0` or `options.subagentDepth > 0`) are never auto-enabled; their mode stays under dsh-continuous-mode's own control.
+- **Startup self-heal (since 1.0.2)**: on host load it sweeps the legacy records of subagent sessions that older builds turned on by mistake (bare UUID ids, no persistent-mode state of your own) out of `dsh-continuous-mode`'s `state.json`, and lets that service persist the result through its own `persist()`. It runs once and then stays out of the way.
 - **Hands-off otherwise**: `resume`, `clear` and `compact` are left alone, so a session you turned off by hand stays off.
 - **Manual off switch**: in the dsh-go app a strip above the composer shows the current session's state, and a chip toggles it.
 - **Safe no-op**: when dsh-continuous-mode is missing, not started, or already stopped, this plugin does nothing.
@@ -52,6 +54,18 @@ dsh plugin --profile web add ./dsh-continuous-default
 
 新开一个根对话就会自动开启持续模式；子代理 / 委派会话不会自动开启。持续模式自己的规则（独立复核、轮次上限、Team 归属与让路）全部照旧，由 `dsh-continuous-mode` 负责；本插件只在根会话刚创建的那一刻把它打开。
 
+### 启动自愈（清理遗留子代理记录）
+
+1.0.1 之前，本插件会把子代理 / 委派会话也自动开成持续模式，这些误开的会话在 `state.json` 里留下了裸 UUID 记录（运行中手改会被 dsh-continuous-mode 的下一次写盘覆盖）。1.0.2 起，宿主每次加载本插件时会做一次清理：
+
+- **判据**：sessionId 是裸 UUID（`/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i`），且 `records` 里的记录不带 `goalId` / `teamRestore` / `effortRestore`。
+- **范围**：`records`（Map）、`suppressed`（Set）、`lastStops`（Map）三处；`pendingTeamRestores` 不动，免得打断还没做完的 Team 归属恢复。
+- **保留**：所有 `session-` 开头的根会话、`quality-review-…` 复核会话，以及带 `goalId` / `teamRestore` / `effortRestore` 的 UUID 会话（它们在 `suppressed` / `lastStops` 里的条目也一起保留）。
+- **写回**：清理后调用 dsh-continuous-mode 自己的 `persist()`（串行在它的 `writeChain` 上，整体重建 `state.json` 再原子替换），不会和对方自己的写盘互相踩。
+- **只跑一次**：拿到服务并清理成功后就封闭，不再重复。
+
+清理成功时会在宿主日志里留一条 `[dsh-continuous-default] cleaned N legacy delegated record(s): records=…, suppressed=…, lastStops=…`。
+
 ### dsh-go 手机 App
 
 - **状态条**（输入框上方）：`持续模式 开` / `持续模式 关`（英文界面显示 `Persistent on` / `Persistent off`）。每 5 秒重新读一次当前会话的开关状态，点一下会提示当前状态。
@@ -75,6 +89,10 @@ dsh plugin --profile web remove dsh-continuous-default
 
 - **只对新会话生效**（`agent/created` 且 `source === 'startup'`）。`resume` / `clear` / `compact` 时不会自动开启，这是有意为之。
 - **只自动开根会话**：判定依据是会话头 `origin === 'subagent'`、`delegationDepth > 0`，或 Agent 选项 `subagentDepth > 0`（与 `dsh-continuous-mode` 的 `isDelegatedAgent` 同口径，判断不看 id 前缀，因为根会话也可能是裸 UUID）。字段缺失或读取失败时按根会话处理，保证正常新会话不被漏开；子代理会话仍需手动开启。
+- **启动自愈的条件很窄**：只删「裸 UUID 且没有用户自己的状态」的条目；`session-` 根会话、复核会话、带 `goalId` / `teamRestore` / `effortRestore` 的记录一律保留。万一你的根会话本身就是裸 UUID 且只被「打开」过（还没有目标），它可能被当成子代理记录清掉——下次新建会话时本插件照常自动开启，影响只是少接管一次。
+- **清理只在启动时做一次**：宿主加载本插件、拿到 dsh-continuous-mode 服务之后执行一次，成功即封闭。如果这次启动时服务迟迟没出现（最多等约 30 秒，并在新会话创建时兜一次底），这次就不清理，等下次重启。
+- **依赖对方内部字段**：清理读的是 `dsh-continuous-mode` 1.14.0 的 `records`（Map）、`suppressed`（Set）、`lastStops`（Map）与 `persist()`。对方改了结构就什么都不删（安静跳过），不报错、不写坏文件。
+- **绝不覆盖还没读入的状态**：清理前先等 `service.ready`（`loadState()` 完成）；三个容器全空（说明 `state.json` 还没读进来）就不写盘；没有可删条目也不写盘。
 - **依赖版本契约**：自动开启读取的是 `dsh-continuous-mode` 的进程内注册表 `globalThis[Symbol.for('dsh.continuous-mode.ownership.v1')]`（1.14.0 起提供）。对方以后改掉这段契约，本插件会安静地失效——此时状态条显示「持续模式 未安装」。
 - **需要独立复核可用**：`dsh-continuous-mode` 在原生独立 reviewer 不可用时会拒绝开启（`supportsBlindReview()` 失败即抛错）。这种情况下本插件只记一条警告，不会开启，也不会连累新会话建立。
 - **会话必须还活着**：自动开启发生在 `agent/created`，理论上 Agent 已活跃；若此时 `setEnabled` 报「session is not active」，同样只记警告。
