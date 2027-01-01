@@ -1,0 +1,69 @@
+{
+  "name": "dsh-continuous-default",
+  "version": "1.0.0",
+  "description": "让所有新会话默认开启 dsh-continuous-mode 的持续质量模式（Persistent mode），可随时手动关闭。Turns dsh-continuous-mode's persistent quality mode on by default for every new session, with a manual off switch.",
+  "license": "MIT",
+  "author": "Mr-cjf",
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "dsh-go",
+    "dsh-continuous-mode",
+    "persistent-mode",
+    "cordis"
+  ],
+  "engines": {
+    "dsh": ">=0.4.0-alpha.1 <0.5.0-0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshGo": {
+    "v": 1,
+    "title": {
+      "zh": "默认持续模式",
+      "en": "Default persistent mode"
+    },
+    "icon": "refresh",
+    "contributes": {
+      "composer.strip": [
+        {
+          "id": "status",
+          "icon": "refresh",
+          "text": {
+            "zh": "持续模式",
+            "en": "Persistent"
+          }
+        }
+      ],
+      "composer.actions": [
+        {
+          "id": "toggle",
+          "label": {
+            "zh": "切换持续模式",
+            "en": "Persistent"
+          },
+          "icon": "refresh"
+        }
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Mr-cjf/dsh-continuous-default.git"
+  },
+  "homepage": "https://github.com/Mr-cjf/dsh-continuous-default#readme",
+  "bugs": {
+    "url": "https://github.com/Mr-cjf/dsh-continuous-default/issues"
+  }
+}
