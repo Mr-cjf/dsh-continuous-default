@@ -5,12 +5,14 @@
 
 ## 它做什么 / What it does
 
-- **自动开启**：每新建一个会话（宿主 `agent/created`，`source === 'startup'`），本插件通过 dsh-continuous-mode 公开的进程内注册表找到正在运行的服务，替你调用 `setEnabled(sessionId, true)`。
+- **自动开启（只限根会话）**：每新建一个**根会话**（宿主 `agent/created`，`source === 'startup'`），本插件通过 dsh-continuous-mode 公开的进程内注册表找到正在运行的服务，替你调用 `setEnabled(sessionId, true)`。
+- **子代理 / 委派会话不自动开**：带 `session.header.origin === 'subagent'`、`session.header.delegationDepth > 0` 或 `options.subagentDepth > 0` 的子代理、Team 队员、独立复核等委派会话一律跳过，不会给它们误开持续模式（这些会话的持续模式仍由 dsh-continuous-mode 自己管理）。
 - **其它情况不插手**：恢复旧会话（`resume`）、清空（`clear`）、压缩（`compact`）一律不动，不会把你在旧会话里手动关掉的开关又打开。
 - **手动可关**：在 dsh-go 手机 App 里，输入框上方的状态条显示当前会话是开还是关；旁边的胶囊点一下就能切换当前会话。
 - **安全空转**：没有安装 dsh-continuous-mode、服务还没起来或已经停用时，本插件什么都不做——不报错、不占位、不影响宿主启动。
 
-- **Automatic on**: for every brand-new session (`agent/created` with `source === 'startup'`) it looks up the running service in dsh-continuous-mode's in-process registry and calls `setEnabled(sessionId, true)` for you.
+- **Automatic on — root sessions only**: for every brand-new **root** session (`agent/created` with `source === 'startup'`) it looks up the running service in dsh-continuous-mode's in-process registry and calls `setEnabled(sessionId, true)` for you.
+- **Delegated subagent sessions are skipped**: subagent, Team member, independent reviewer and other delegated sessions (`session.header.origin === 'subagent'`, `session.header.delegationDepth > 0` or `options.subagentDepth > 0`) are never auto-enabled; their mode stays under dsh-continuous-mode's own control.
 - **Hands-off otherwise**: `resume`, `clear` and `compact` are left alone, so a session you turned off by hand stays off.
 - **Manual off switch**: in the dsh-go app a strip above the composer shows the current session's state, and a chip toggles it.
 - **Safe no-op**: when dsh-continuous-mode is missing, not started, or already stopped, this plugin does nothing.
@@ -48,7 +50,7 @@ dsh plugin --profile web add ./dsh-continuous-default
 
 ### 自动开启
 
-新开对话就会自动开启持续模式。持续模式自己的规则（独立复核、轮次上限、Team 归属与让路）全部照旧，由 `dsh-continuous-mode` 负责；本插件只在会话刚创建的那一刻把它打开。
+新开一个根对话就会自动开启持续模式；子代理 / 委派会话不会自动开启。持续模式自己的规则（独立复核、轮次上限、Team 归属与让路）全部照旧，由 `dsh-continuous-mode` 负责；本插件只在根会话刚创建的那一刻把它打开。
 
 ### dsh-go 手机 App
 
@@ -72,6 +74,7 @@ dsh plugin --profile web remove dsh-continuous-default
 ## 限制 / Limitations
 
 - **只对新会话生效**（`agent/created` 且 `source === 'startup'`）。`resume` / `clear` / `compact` 时不会自动开启，这是有意为之。
+- **只自动开根会话**：判定依据是会话头 `origin === 'subagent'`、`delegationDepth > 0`，或 Agent 选项 `subagentDepth > 0`（与 `dsh-continuous-mode` 的 `isDelegatedAgent` 同口径，判断不看 id 前缀，因为根会话也可能是裸 UUID）。字段缺失或读取失败时按根会话处理，保证正常新会话不被漏开；子代理会话仍需手动开启。
 - **依赖版本契约**：自动开启读取的是 `dsh-continuous-mode` 的进程内注册表 `globalThis[Symbol.for('dsh.continuous-mode.ownership.v1')]`（1.14.0 起提供）。对方以后改掉这段契约，本插件会安静地失效——此时状态条显示「持续模式 未安装」。
 - **需要独立复核可用**：`dsh-continuous-mode` 在原生独立 reviewer 不可用时会拒绝开启（`supportsBlindReview()` 失败即抛错）。这种情况下本插件只记一条警告，不会开启，也不会连累新会话建立。
 - **会话必须还活着**：自动开启发生在 `agent/created`，理论上 Agent 已活跃；若此时 `setEnabled` 报「session is not active」，同样只记警告。
