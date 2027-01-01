@@ -1,6 +1,6 @@
 {
   "name": "dsh-continuous-default",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "让所有新会话默认开启 dsh-continuous-mode 的持续质量模式（Persistent mode），可随时手动关闭。Turns dsh-continuous-mode's persistent quality mode on by default for every new session, with a manual off switch.",
   "license": "MIT",
   "author": "Mr-cjf",
