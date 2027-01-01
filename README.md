@@ -10,6 +10,7 @@
 - **启动自愈（1.0.2 起）**：宿主加载本插件时，把 `dsh-continuous-mode` 的 `state.json` 里历史遗留的被误开子代理记录（裸 UUID、且记录里没有任何你自己的持续模式状态）清一次，再让对方的 `persist()` 把结果写回磁盘。只清一次，之后不再动手。
 - **其它情况不插手**：恢复旧会话（`resume`）、清空（`clear`）、压缩（`compact`）一律不动，不会把你在旧会话里手动关掉的开关又打开。
 - **手动可关**：在 dsh-go 手机 App 里，输入框上方的状态条显示当前会话是开还是关；旁边的胶囊点一下就能切换当前会话。新对话页（还没发消息的草稿态）状态条显示「新对话将默认持续模式」，点状态条或胶囊都只提示「发送一条消息后会自动开启持续模式，无需切换」（1.0.4 起两者一致），不会催你先打开一个对话。
+- **对话进行中也看得见（1.0.5 起）**：生成中 App 会收起输入框上方那一块（状态条、胶囊都暂时看不到），所以本插件另放了两个一直在的原生位置——聊天页**顶栏按钮**（点一下提示「持续模式：开 / 关」）和**会话列表徽标**（给已开启持续模式的会话打标，一眼看出哪些对话是持续模式）。
 - **安全空转**：没有安装 dsh-continuous-mode、服务还没起来或已经停用时，本插件什么都不做——不报错、不占位、不影响宿主启动。
 
 - **Automatic on — root sessions only**: for every brand-new **root** session (`agent/created` with `source === 'startup'`) it looks up the running service in dsh-continuous-mode's in-process registry and calls `setEnabled(sessionId, true)` for you.
@@ -17,6 +18,7 @@
 - **Startup self-heal (since 1.0.2)**: on host load it sweeps the legacy records of subagent sessions that older builds turned on by mistake (bare UUID ids, no persistent-mode state of your own) out of `dsh-continuous-mode`'s `state.json`, and lets that service persist the result through its own `persist()`. It runs once and then stays out of the way.
 - **Hands-off otherwise**: `resume`, `clear` and `compact` are left alone, so a session you turned off by hand stays off.
 - **Manual off switch**: in the dsh-go app a strip above the composer shows the current session's state, and a chip toggles it. On the new-chat page (a draft with no session yet) the strip reads "New chats default on", and tapping either the strip or the chip just says continuous mode turns on once you send — it never asks you to open a conversation first.
+- **Visible while a reply is generating (since 1.0.5)**: the app hides the area above the composer while it generates, so the strip and chip are out of sight. This plugin therefore also uses two spots that stay visible — a **chat header button** (tapping it toasts "Persistent mode: on / off") and a **session-list badge** (marking every session that has persistent mode on).
 - **Safe no-op**: when dsh-continuous-mode is missing, not started, or already stopped, this plugin does nothing.
 
 ## 依赖 / Requirements
@@ -71,6 +73,9 @@ dsh plugin --profile web add ./dsh-continuous-default
 - **状态条**（输入框上方）：`持续模式 开` / `持续模式 关`（英文界面显示 `Persistent on` / `Persistent off`）。每 5 秒重新读一次当前会话的开关状态，点一下会提示当前状态；新对话页点一下只提示 `发送一条消息后会自动开启持续模式，无需切换`（1.0.4 起，与胶囊一致）。
 - **新对话页（1.0.3 起）**：还没发第一条消息、没有 `sessionId` 的草稿态，状态条显示 `新对话将默认持续模式`（英文界面 `New chats default on`）——因为发送第一条消息后本插件会自动开启持续模式。
 - **胶囊**（输入框上方）：`切换持续模式`（英文界面显示 `Persistent`）。有会话时点一下切换当前会话的开 / 关，切完给一行提示；新对话页点一下只提示 `发送一条消息后会自动开启持续模式，无需切换`，不再要求先打开一个对话。
+- **顶栏按钮（1.0.5 起）**：聊天页顶栏的「持续模式」按钮（图标是循环箭头）。生成中它在，所以随时点一下就知道当前会话是不是持续模式：有会话时提示 `持续模式：开` / `持续模式：关`（英文界面 `Persistent mode: on` / `Persistent mode: off`）；新对话页提示 `发送一条消息后会自动开启持续模式，无需切换`。它只报状态，不改开关。
+- **会话列表徽标（1.0.5 起）**：抽屉里每个**已开启**持续模式的会话前面会多一个 `持续模式` 徽标（英文界面 `Persist`，绿色，循环箭头图标）；没开的会话不显示徽标。每 5 秒重新读一次，所以刚开启 / 刚关闭的会话最多 5 秒后跟上。
+- **生成中看不到状态条 / 胶囊是 App 的行为**：App 生成回复时会收起输入框上方那块区域（`composer.strip` 和 `composer.actions`）。所以 1.0.5 起用顶栏按钮和会话列表徽标来补上「对话进行中也能知道当前是不是持续模式」。
 
 ### 手动关闭
 
@@ -99,6 +104,7 @@ dsh plugin --profile web remove dsh-continuous-default
 - **会话必须还活着**：自动开启发生在 `agent/created`，理论上 Agent 已活跃；若此时 `setEnabled` 报「session is not active」，同样只记警告。
 - **状态条有轮询延迟**：每 5 秒重新读一次。在 Web 界面里手动关掉后，dsh-go 的状态条最多 5 秒后才更新。
 - **新对话页只显示默认行为**：草稿态没有 `sessionId`，状态条只能说明「新对话将默认持续模式」，读不到、也改不了任何会话的开关；第一条消息建立会话后，状态条恢复显示该会话的实际开 / 关。
+- **顶栏按钮与会话徽标要较新的 dsh-go App**：`chat.header.actions` 和 `drawer.sessionBadge` 是较新 App 才认的原生插槽；老 App 忽略它们，状态条和胶囊照常。徽标每 5 秒重新读一次 `dsh-continuous-mode` 的 `records`，只给「已开启」的会话打标（没开的不显示）；最多列 128 条，超出时保留最近开启的会话，整张表还受桥的 16 KiB 上限约束。
 - **界面只在 dsh-go 里**：Web / 桌面端只有自动开启，没有额外按钮（用持续模式自己的入口即可）。
 
 ## 许可 / License
